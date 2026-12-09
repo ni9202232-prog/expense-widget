@@ -20,7 +20,6 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -type f | head -n 1)
           echo "Found ZIP: $ZIP_FILE"
           python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall('src_dir')" "$ZIP_FILE"
-          find src_dir -maxdepth 3
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -31,7 +30,6 @@ jobs:
         run: |
           PKG_JSON=$(find src_dir -name "package.json" -not -path "*/node_modules/*" -type f | head -n 1)
           APP_ROOT=$(dirname "$PKG_JSON")
-          echo "APP_ROOT: $APP_ROOT"
           cd "$APP_ROOT"
           if [ -f "pnpm-lock.yaml" ]; then
             corepack enable && pnpm install --no-frozen-lockfile
@@ -51,14 +49,22 @@ jobs:
         run: |
           GRADLEW=$(find src_dir -name "gradlew" -not -path "*/node_modules/*" -type f | head -n 1)
           ANDROID_DIR=$(dirname "$GRADLEW")
-          echo "ANDROID_DIR: $ANDROID_DIR"
           cd "$ANDROID_DIR"
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace || {
+            echo "=== VALUES XML FILES ==="
+            for f in app/src/main/res/values*/*.xml; do
+              echo "--- $f ---"
+              cat "$f"
+            done
+            echo "=== TAIL OF MERGED VALUES.XML ==="
+            tail -n 80 app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values/values.xml || true
+            exit 1
+          }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DayPocket-APK
-          path: "**/app/build/outputs/apk/debug/app-de
-          bug.apk"
+          path: "**/app/build/outputs/apk/debug/app-d
+          ebug.apk"
