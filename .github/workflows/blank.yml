@@ -20,16 +20,18 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -type f | head -n 1)
           echo "Found ZIP: $ZIP_FILE"
           python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall('src_dir')" "$ZIP_FILE"
+          find src_dir -maxdepth 3
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install dependencies near Android project
+      - name: Install dependencies
         run: |
-          ANDROID_DIR=$(find src_dir -name "gradlew" -type f -exec dirname {} \; | head -n 1)
-          APP_ROOT=$(dirname "$ANDROID_DIR")
+          PKG_JSON=$(find src_dir -name "package.json" -not -path "*/node_modules/*" -type f | head -n 1)
+          APP_ROOT=$(dirname "$PKG_JSON")
+          echo "APP_ROOT: $APP_ROOT"
           cd "$APP_ROOT"
           if [ -f "pnpm-lock.yaml" ]; then
             corepack enable && pnpm install --no-frozen-lockfile
@@ -47,16 +49,12 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          ANDROID_DIR=$(find src_dir -name "gradlew" -type f -exec dirname {} \; | head -n 1)
+          GRADLEW=$(find src_dir -name "gradlew" -not -path "*/node_modules/*" -type f | head -n 1)
+          ANDROID_DIR=$(dirname "$GRADLEW")
+          echo "ANDROID_DIR: $ANDROID_DIR"
           cd "$ANDROID_DIR"
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace || {
-            echo "=== RES FILES IN APP ==="
-            find app/src/main/res -type f | sort
-            echo "=== MERGED VALUES XML ==="
-            ls -la app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values/ || true
-            exit 1
-          }
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
